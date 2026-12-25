@@ -1,0 +1,30 @@
+name: collect-bus
+on:
+  schedule:
+    # 시각은 UTC, 괄호 안은 한국시간. 평일만 실행.
+    # GitHub 예약은 늦게 시작하므로 수집 시작보다 약 1시간 먼저 건다. 두 번째 줄은 예비.
+    - cron: '5 19 * * 0-4'    # (04:05) 출근 반복: 05:00~09:00
+    - cron: '35 19 * * 0-4'   # (04:35) 예비
+    - cron: '5 8 * * 1-5'     # (17:05) 퇴근 반복: 18:00~21:00
+    - cron: '35 8 * * 1-5'    # (17:35) 예비
+    - cron: '7,22,37,52 0-8 * * 1-5'  # (09~18) 1회씩
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  # 반복 작업은 동시에 하나만. 낮 수집은 별도 묶음.
+  group: ${{ github.event.schedule == '7,22,37,52 0-8 * * 1-5' && 'collect-day' || 'collect-loop' }}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git config user.name "collector"
+          git config user.email "collector@users.noreply.github.com"
+          echo 'data/*.csv merge=union' >> .git/info/attributes
+      - run: python -u collect.py
+        env:
+          GBIS_KEY: ${{ secrets.GBIS_KEY }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && 'test' || (github.event.schedule == '7,22,37,52 0-8 * * 1-5' && 'day' || 'loop') }}
